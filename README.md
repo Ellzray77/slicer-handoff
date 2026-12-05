@@ -1,0 +1,134 @@
+# Slicer Handoff
+
+Double-click a `.3mf` and it opens in the slicer it was set up for.
+
+Windows only lets one program own a file type. If you use more than one slicer
+(say **Bambu Studio** and **Snapmaker Orca**), one of them always opens the
+other's projects. Slicer Handoff takes the `.3mf` association and passes each
+file to the right slicer, using rules you set up in its settings window.
+
+> **AI disclosure:** This project was written with AI assistance (Anthropic's
+> Claude). I directed it and tested it on my own Windows PC with both
+> slicers. Issues and pull requests are welcome.
+
+## Install
+
+1. Download `SlicerHandoff.exe` from [Releases](../../releases) (or build it
+   yourself, below).
+2. Put it somewhere permanent, for example
+   `%LOCALAPPDATA%\Programs\SlicerHandoff\`. Windows remembers this location.
+3. Double-click it. The settings window opens with your installed slicers and
+   a starting set of rules already filled in.
+4. Click **Save**, then **Register**.
+5. Right-click any `.3mf` > **Open with** > **Choose another app** >
+   **Slicer Handoff** > **Always**. Windows doesn't let programs do this step
+   themselves. The status line in the settings window confirms when it's done.
+
+SmartScreen will warn that the exe is unrecognized because it isn't
+code-signed. See [Verifying a download](SECURITY.md#verifying-a-download) to
+check it was built from this source.
+
+To get back to the settings later, run `SlicerHandoff.exe` again (pin it to
+Start for convenience).
+
+## Rules
+
+Each rule says: *when the* **printer** or **file name** *contains* some words,
+*open in* a slicer. Rules are checked from the top and the first match wins.
+If none match, the default slicer is used.
+
+Starting rules, added for whichever of these slicers are installed:
+
+| When the  | contains  | open in        |
+|-----------|-----------|----------------|
+| printer   | Bambu     | Bambu Studio   |
+| printer   | Snapmaker | Snapmaker Orca |
+| file name | U1        | Snapmaker Orca |
+| printer   | Prusa     | PrusaSlicer    |
+
+- **Printer** is the printer saved in the project: Bambu Studio, OrcaSlicer
+  and Snapmaker Orca store it in `Metadata/project_settings.config`, and
+  PrusaSlicer in `Metadata/Slic3r_PE.config`. Slicer Handoff reads only those
+  small entries, never the model. Custom printer profiles still match because
+  they record the vendor profile they inherit from.
+- **File name** rules catch files with no printer saved, like a model exported
+  from CAD.
+- Words match whole words, ignoring case: `U1` matches "Votive - U1 0.4.3mf"
+  but not "Bracket U10.3mf". `A1 mini` matches "Bambu Lab A1 mini".
+
+**Test a file...** in the settings window shows where a file would go and
+why, including any unsaved changes. From a command prompt,
+`SlicerHandoff.exe --which "file.3mf"` does the same with the saved settings.
+
+## Slicers
+
+Bambu Studio, Snapmaker Orca, PrusaSlicer and OrcaSlicer are found
+automatically in their default folders under `C:\Program Files` or
+`%LOCALAPPDATA%\Programs`. **Find installed** looks again; **Browse...** adds
+any other slicer that can open `.3mf` files.
+
+Settings are saved to `%APPDATA%\SlicerHandoff\config.json`. Every slicer
+path must be an existing `.exe`; the settings window won't save until
+everything checks out.
+
+## Uninstall
+
+Click **Unregister** in the settings window (or run
+`SlicerHandoff.exe --uninstall`). Windows then asks which app to use the next
+time you open a `.3mf`. Delete the exe and `%APPDATA%\SlicerHandoff` to remove
+everything.
+
+Registry entries it creates, all under `HKEY_CURRENT_USER\Software\Classes`:
+
+- `SlicerHandoff.3mf` (open command and icon)
+- `.3mf\OpenWithProgids`, value `SlicerHandoff.3mf`
+- `Applications\SlicerHandoff.exe` (name shown in "Open with")
+
+See [SECURITY.md](SECURITY.md) for everything it reads and writes.
+
+## Limitations
+
+- Windows only.
+- Opening several files at once starts one Slicer Handoff per file. Each still
+  goes to the right slicer.
+- Not code-signed.
+
+## Building
+
+Requires Go (version in `go.mod`), Python 3 and `rsvg-convert`
+(`apt install librsvg2-bin`). No third-party Go packages.
+
+```
+go test ./...
+python3 tools/make_resources.py --version 1.0.0
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-H=windowsgui -s -w -buildid= -X main.version=1.0.0" -o dist/SlicerHandoff.exe .
+```
+
+`make_resources.py` writes `rsrc_windows_amd64.syso`, which the Go linker
+embeds: the icon (from `assets/*.svg`), the version info shown under
+Properties > Details, and the application manifest (modern controls, DPI
+awareness, no admin prompt). It's generated, not committed.
+
+On Windows without `rsvg-convert` you can skip that step. The exe still works,
+but without an icon, version info, or modern-styled controls:
+
+```
+$env:GOOS="windows"; go build -trimpath -ldflags "-H=windowsgui -s -w -buildid=" -o dist\SlicerHandoff.exe .
+```
+
+### Layout
+
+| File                     | Purpose                                                  |
+|--------------------------|----------------------------------------------------------|
+| `route.go`               | Reads the printer from a `.3mf` and applies the rules (tested) |
+| `config.go`              | Rules, slicers, defaults, validation, saving (tested)    |
+| `main_windows.go`        | Entry point, opening files, register/unregister          |
+| `gui_windows.go`         | The settings window                                      |
+| `winapi_windows.go`      | Win32 declarations used by the window and popups         |
+| `registry_windows.go`    | Small HKCU registry reader/writer                        |
+| `main_other.go`          | Stub so tests run on Linux/macOS                         |
+| `tools/make_resources.py`| Builds the icon, version info and manifest resource      |
+
+## License
+
+MIT. See [LICENSE](LICENSE).

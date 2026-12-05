@@ -1,0 +1,40 @@
+# Security
+
+Please report security problems privately through GitHub's
+**Security > Report a vulnerability** on this repository rather than in a
+public issue. I'll respond as soon as I can.
+
+## What Slicer Handoff touches
+
+- **Reads** the `.3mf` you open, but only `Metadata/project_settings.config`
+  or `Metadata/Slic3r_PE.config` inside it (capped at 8 MB). The model itself
+  is never parsed.
+- **Writes** registry keys under `HKEY_CURRENT_USER\Software\Classes` when you
+  register it, and removes them with `--uninstall`. Nothing system-wide, no admin
+  rights.
+- **Writes** `%APPDATA%\SlicerHandoff\config.json` when you click Save in the
+  settings window.
+- **Starts** the slicer your rules choose, with the file you opened. Only
+  programs you listed (or that were found in their standard install folders)
+  can be started, and each must be an existing `.exe`.
+- **No network access, no telemetry, no background process.** When opening a
+  file it exits as soon as the slicer starts. It runs as your user and never
+  asks for admin rights.
+
+## Verifying a download
+
+Release builds are made by GitHub Actions from the tagged source, with no
+manual steps. Each release includes `SHA256SUMS.txt` and a signed build
+provenance attestation. To confirm a downloaded exe was built from this
+repository:
+
+```
+gh attestation verify SlicerHandoff.exe --repo OWNER/slicer-handoff
+```
+
+Builds are reproducible: building the same tag with the same Go version, the
+same `rsvg-convert` version (it renders the icon) and the commands in the
+README produces a byte-identical exe.
+
+The exe is not code-signed, so Windows SmartScreen will warn the first time
+you run it.
