@@ -114,13 +114,13 @@ func (e *regError) Error() string { return "registry " + e.op + ": " + e.err.Err
 // readString reads a string value from HKCU\subkey ("" name = the default value).
 func readString(subkey, name string) (string, bool) {
 	var h syscall.Handle
-	if syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, utf16(subkey), 0, syscall.KEY_READ, &h) != nil {
+	if syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, wstr(subkey), 0, syscall.KEY_READ, &h) != nil {
 		return "", false
 	}
 	defer syscall.RegCloseKey(h)
 	var namePtr *uint16
 	if name != "" {
-		namePtr = utf16(name)
+		namePtr = wstr(name)
 	}
 	var typ, size uint32
 	if syscall.RegQueryValueEx(h, namePtr, nil, &typ, nil, &size) != nil || typ != regSz || size == 0 {

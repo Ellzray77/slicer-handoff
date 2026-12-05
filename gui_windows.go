@@ -80,7 +80,7 @@ func runSettings() {
 	inst, _, _ := procGetModuleHandleW.Call(0)
 	icon, _, _ := procLoadIconW.Call(inst, 1) // the icon embedded at resource ID 1
 	cursor, _, _ := procLoadCursorW.Call(0, 32512)
-	className := utf16("SlicerHandoffSettings")
+	className := wstr("SlicerHandoffSettings")
 	wc := wndClassEx{
 		WndProc:    syscall.NewCallback(wndProc),
 		Instance:   inst,
@@ -97,7 +97,7 @@ func runSettings() {
 	r := rect{0, 0, ui.px(720), ui.px(598)}
 	procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), style, 0, 0)
 	hwnd, _, _ := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)),
-		uintptr(unsafe.Pointer(utf16(appTitle))), style,
+		uintptr(unsafe.Pointer(wstr(appTitle))), style,
 		cwUseDflt, cwUseDflt, uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), 0, 0, inst, 0)
 	if hwnd == 0 {
 		messageBox(0, mbIconError, "Couldn't open the settings window.")
@@ -105,7 +105,7 @@ func runSettings() {
 	}
 	ui.hwnd = hwnd
 	ui.font, _, _ = procCreateFontW.Call(uintptr(-(9*ui.dpi+36)/72), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0,
-		uintptr(unsafe.Pointer(utf16("Segoe UI"))))
+		uintptr(unsafe.Pointer(wstr("Segoe UI"))))
 	ui.build()
 	ui.refreshAll()
 	ui.updateTitle()
@@ -129,8 +129,8 @@ func runSettings() {
 func (w *settingsWindow) px(v int32) int32 { return v * w.dpi / 96 }
 
 func (w *settingsWindow) add(id int, class, text string, style uint32, exStyle uint32, x, y, cx, cy int32) uintptr {
-	h, _, _ := procCreateWindowExW.Call(uintptr(exStyle), uintptr(unsafe.Pointer(utf16(class))),
-		uintptr(unsafe.Pointer(utf16(text))), uintptr(wsChild|wsVisible|style),
+	h, _, _ := procCreateWindowExW.Call(uintptr(exStyle), uintptr(unsafe.Pointer(wstr(class))),
+		uintptr(unsafe.Pointer(wstr(text))), uintptr(wsChild|wsVisible|style),
 		uintptr(w.px(x)), uintptr(w.px(y)), uintptr(w.px(cx)), uintptr(w.px(cy)), w.hwnd, uintptr(id), 0, 0)
 	send(h, wmSetFont, w.font, 1)
 	if id != 0 {
@@ -152,7 +152,7 @@ func (w *settingsWindow) listView(id int, x, y, cx, cy int32, cols []string, wid
 		wsExClientEdg, x, y, cx, cy)
 	send(h, lvmSetExtStyle, 0, lvsExFullRowSelect|lvsExGridLines)
 	for i, c := range cols {
-		col := lvColumn{Mask: lvcfText | lvcfWidth, Cx: w.px(widths[i]), Text: utf16(c)}
+		col := lvColumn{Mask: lvcfText | lvcfWidth, Cx: w.px(widths[i]), Text: wstr(c)}
 		send(h, lvmInsertColumnW, uintptr(i), uintptr(unsafe.Pointer(&col)))
 	}
 }
@@ -176,7 +176,7 @@ func (w *settingsWindow) build() {
 	w.add(0, "STATIC", "Words match whole words, ignoring case. \"Printer\" is the printer saved in the project.",
 		ssLeft, 0, 22, 230, 560, 32)
 	for _, f := range fieldChoices {
-		send(w.ctl[idRuleField], cbAddString, 0, uintptr(unsafe.Pointer(utf16(fieldLabel(f)))))
+		send(w.ctl[idRuleField], cbAddString, 0, uintptr(unsafe.Pointer(wstr(fieldLabel(f)))))
 	}
 	send(w.ctl[idRuleField], cbSetCurSel, 0, 0)
 
@@ -204,7 +204,16 @@ func (w *settingsWindow) build() {
 	w.button(idClose, "Close", 610, 558, 100)
 }
 
-func wndProc(hwnd, m, wParam, lParam uintptr) uintptr {
+func wndProc(hwnd, m, wParam, lParam uintptr) (result uintptr) {
+	// A panic inside a window callback would end the program with no message.
+	// Report it instead so the problem can be fixed.
+	defer func() {
+		if p := recover(); p != nil {
+			messageBox(hwnd, mbIconError, fmt.Sprintf("Something went wrong in Slicer Handoff:\n\n%v\n\n"+
+				"Please report this at the project's GitHub Issues page.", p))
+			result = 0
+		}
+	}()
 	if ui == nil || ui.hwnd == 0 {
 		r, _, _ := procDefWindowProcW.Call(hwnd, m, wParam, lParam)
 		return r
@@ -604,7 +613,7 @@ func (w *settingsWindow) refreshSlicers() {
 	for _, id := range []int{idRuleSlicer, idDefault} {
 		send(w.ctl[id], cbResetContent, 0, 0)
 		for _, s := range w.cfg.Slicers {
-			send(w.ctl[id], cbAddString, 0, uintptr(unsafe.Pointer(utf16(s.Name))))
+			send(w.ctl[id], cbAddString, 0, uintptr(unsafe.Pointer(wstr(s.Name))))
 		}
 	}
 	if ruleSel >= len(w.cfg.Slicers) {
@@ -643,10 +652,10 @@ func (w *settingsWindow) fillList(id int, rows [][]string) {
 	defer func() { w.refreshing = false }()
 	send(h, lvmDeleteAllItems, 0, 0)
 	for i, row := range rows {
-		it := lvItem{Mask: lvifText, Item: int32(i), Text: utf16(row[0])}
+		it := lvItem{Mask: lvifText, Item: int32(i), Text: wstr(row[0])}
 		send(h, lvmInsertItemW, 0, uintptr(unsafe.Pointer(&it)))
 		for c := 1; c < len(row); c++ {
-			sub := lvItem{SubItem: int32(c), Text: utf16(row[c])}
+			sub := lvItem{SubItem: int32(c), Text: wstr(row[c])}
 			send(h, lvmSetItemTextW, uintptr(i), uintptr(unsafe.Pointer(&sub)))
 		}
 	}

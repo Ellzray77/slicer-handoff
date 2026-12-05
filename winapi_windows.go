@@ -7,6 +7,7 @@ package main
 
 import (
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -212,7 +213,7 @@ type openFileName struct {
 	FlagsEx       uint32
 }
 
-func utf16(s string) *uint16 {
+func wstr(s string) *uint16 {
 	p, _ := syscall.UTF16PtrFromString(s)
 	return p
 }
@@ -230,7 +231,7 @@ func getText(hwnd uintptr) string {
 }
 
 func setText(hwnd uintptr, s string) {
-	procSetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(utf16(s))))
+	procSetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(wstr(s))))
 }
 
 func enable(hwnd uintptr, on bool) {
@@ -243,8 +244,8 @@ func enable(hwnd uintptr, on bool) {
 
 // messageBox shows a standard Windows popup and returns the button pressed.
 func messageBox(owner uintptr, flags uintptr, text string) int {
-	r, _, _ := procMessageBoxW.Call(owner, uintptr(unsafe.Pointer(utf16(text))),
-		uintptr(unsafe.Pointer(utf16(appTitle))), flags)
+	r, _, _ := procMessageBoxW.Call(owner, uintptr(unsafe.Pointer(wstr(text))),
+		uintptr(unsafe.Pointer(wstr(appTitle))), flags)
 	return int(r)
 }
 
@@ -252,17 +253,19 @@ func messageBox(owner uintptr, flags uintptr, text string) int {
 // filter uses the Windows format: "Label\x00*.ext\x00".
 func pickFile(owner uintptr, title, filter, initialDir string) string {
 	buf := make([]uint16, 1024)
-	f, _ := syscall.UTF16FromString(filter + "\x00")
+	// The filter is a list of NUL-separated strings ending in a double NUL, so it
+	// can't go through syscall.UTF16FromString (which rejects embedded NULs).
+	f := utf16.Encode([]rune(filter + "\x00"))
 	ofn := openFileName{
 		Owner:   owner,
 		Filter:  &f[0],
 		File:    &buf[0],
 		MaxFile: uint32(len(buf)),
-		Title:   utf16(title),
+		Title:   wstr(title),
 		Flags:   0x00001000 | 0x00000800 | 0x00000008 | 0x00080000, // FILEMUSTEXIST|PATHMUSTEXIST|NOCHANGEDIR|EXPLORER
 	}
 	if initialDir != "" {
-		ofn.InitialDir = utf16(initialDir)
+		ofn.InitialDir = wstr(initialDir)
 	}
 	ofn.StructSize = uint32(unsafe.Sizeof(ofn))
 	if r, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn))); r == 0 {

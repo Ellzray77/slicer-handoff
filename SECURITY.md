@@ -29,7 +29,7 @@ provenance attestation. To confirm a downloaded exe was built from this
 repository:
 
 ```
-gh attestation verify SlicerHandoff.exe --repo OWNER/slicer-handoff
+gh attestation verify SlicerHandoff.exe --repo Ellzray77/slicer-handoff
 ```
 
 Builds are reproducible: building the same tag with the same Go version, the

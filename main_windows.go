@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -36,6 +37,12 @@ var version = "dev"
 const lastStepText = "Slicer Handoff is registered.\n\n" +
 	"Last step (Windows requires you to do this yourself):\n" +
 	"right-click any .3mf > Open with > Choose another app > Slicer Handoff > Always."
+
+// A Win32 window only receives messages on the OS thread that created it.
+// Go can move a goroutine between threads (for example after a blocking
+// system call), which leaves the window unable to process messages and
+// "Not responding". Pin the main goroutine to its thread before anything else.
+func init() { runtime.LockOSThread() }
 
 func main() {
 	args := os.Args[1:]
