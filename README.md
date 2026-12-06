@@ -1,5 +1,7 @@
 # Slicer Handoff
 
+[![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ellzray77)
+
 Double-click a `.3mf` and it opens in the slicer it was set up for.
 
 Windows only lets one program own a file type. If you use more than one slicer
@@ -181,6 +183,13 @@ $env:GOOS="windows"; go build -trimpath -ldflags "-H=windowsgui -s -w -buildid="
 | `tools/make_resources.py`| Builds the icon, version info and manifest resource      |
 | `installer/SlicerHandoff.nsi` | The installer (NSIS script)                         |
 | `tools/make_installer_art.py` | Builds the installer's sidebar and header images    |
+
+## Support
+
+Slicer Handoff is free and always will be. If it saves you some clicking
+and you'd like to say thanks, you can
+[buy me a coffee on Ko-fi](https://ko-fi.com/ellzray77). It's completely
+optional, and bug reports and ideas in [Issues](../../issues) help just as much.
 
 ## License
 
