@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:800px;height:480px;overflow:hidden;font-family:Inter,sans-serif;font-size:13px;
+ background:radial-gradient(ellipse at 30% 20%,#2c4a6e 0%,#1a2638 55%,#121a26 100%);position:relative;color:#e6e9ee}
+.win{position:absolute;border-radius:8px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08)}
+.tb{height:30px;display:flex;align-items:center;padding:0 10px;gap:8px;font-size:12px}
+.tb .ctl{margin-left:auto;display:flex;gap:18px;color:#aab;font-size:12px}
+/* explorer */
+#ex{left:24px;top:56px;width:470px;height:240px;background:#202020}
+#ex .tb{background:#1c1c1c;color:#ddd}
+#ex .bar{height:34px;background:#2b2b2b;display:flex;align-items:center;padding:0 12px;gap:10px;color:#ccc;font-size:12px;border-bottom:1px solid #333}
+#ex .crumb{background:#1f1f1f;border:1px solid #3a3a3a;border-radius:4px;padding:4px 10px;flex:1}
+.hdr,.row{display:grid;grid-template-columns:1fr 92px 64px;padding:0 14px;align-items:center}
+.hdr{height:28px;color:#9aa;font-size:11.5px;border-bottom:1px solid #303030}
+.row{height:32px;color:#e8e8e8;border-radius:4px;margin:2px 6px;padding:0 8px}
+.row .nm{display:flex;align-items:center;gap:8px}
+.row img{width:20px;height:20px}
+.row.sel{background:#3b4a5c;outline:1px solid #5b7da3}
+.row span.dim{color:#9aa}
+/* slicer windows */
+.sl{width:500px;height:320px;background:#26292e;left:276px;top:120px;opacity:0;transform-origin:30% 30%}
+.sl .tb{color:#fff;font-weight:600}
+.sl .body{display:flex;height:290px}
+.sl .side{width:150px;background:#2f3338;padding:12px 10px;display:flex;flex-direction:column;gap:9px}
+.sl .side div{height:9px;border-radius:3px;background:#454a52}
+.sl .side div.h{height:12px;width:70%;background:#5a6069}
+.sl .side .btn{height:26px;border-radius:5px;margin-top:auto}
+.sl .view{flex:1;position:relative;background:linear-gradient(#3a3f47,#24272c);overflow:hidden}
+.plate{position:absolute;left:50%;top:58%;width:220px;height:220px;margin:-110px 0 0 -110px;
+ transform:rotateX(62deg) rotateZ(35deg);background:#4b5058;border-radius:6px;
+ background-image:linear-gradient(rgba(255,255,255,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.12) 1px,transparent 1px);background-size:22px 22px}
+.persp{position:absolute;inset:0;perspective:600px}
+.fname{position:absolute;left:10px;top:8px;font-size:11px;color:#cfd3d9;background:rgba(0,0,0,.35);padding:3px 8px;border-radius:4px}
+.model{position:absolute;left:50%;top:50%}
+/* caption */
+#cap{position:absolute;left:0;right:0;top:12px;text-align:center;font-size:17px;font-weight:600;color:#fff;
+ text-shadow:0 2px 8px rgba(0,0,0,.6);opacity:0}
+#cap b{padding:2px 8px;border-radius:5px;color:#fff}
+#cursor{position:absolute;width:20px;height:28px;left:0;top:0;z-index:50}
+#ripple{position:absolute;width:30px;height:30px;border-radius:50%;border:2px solid #fff;opacity:0;z-index:49;margin:-15px 0 0 -15px}
+#end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+ background:radial-gradient(ellipse at 50% 40%,#2c4a6e 0%,#162030 70%);opacity:0;z-index:60}
+#end img{width:110px;height:110px}
+#end h1{font-size:34px;font-weight:700}
+#end p{font-size:17px;color:#c8d3e0}
+#end .tag{font-size:13px;color:#8fb6e0;letter-spacing:.5px}
+.foot{position:absolute;right:12px;bottom:8px;font-size:11px;color:rgba(255,255,255,.45)}
+</style></head><body>
+
+<div id="ex" class="win">
+ <div class="tb"><span>📁</span> 3D Prints<div class="ctl"><span>—</span><span>☐</span><span>✕</span></div></div>
+ <div class="bar"><span>←</span><span>→</span><div class="crumb">This PC › Documents › 3D Prints</div></div>
+ <div class="hdr"><span>Name</span><span>Type</span><span>Size</span></div>
+ <div class="row" id="r0"><div class="nm"><img src="../assets/icon-small.svg">Bracket - X1C.3mf</div><span class="dim">3MF File</span><span class="dim">1.2 MB</span></div>
+ <div class="row" id="r1"><div class="nm"><img src="../assets/icon-small.svg">Phone stand - A1 mini.3mf</div><span class="dim">3MF File</span><span class="dim">864 KB</span></div>
+ <div class="row" id="r2"><div class="nm"><img src="../assets/icon-small.svg">Votive - U1.3mf</div><span class="dim">3MF File</span><span class="dim">2.4 MB</span></div>
+ <div class="row" id="r3"><div class="nm"><img src="../assets/icon-small.svg">Cable clip - MK4.3mf</div><span class="dim">3MF File</span><span class="dim">410 KB</span></div>
+</div>
+
+<div id="slA" class="win sl">
+ <div class="tb" style="background:#00ae42">Bambu Studio<span style="font-weight:400;opacity:.85">— Phone stand - A1 mini</span><div class="ctl" style="color:#fff"><span>—</span><span>☐</span><span>✕</span></div></div>
+ <div class="body"><div class="side"><div class="h"></div><div></div><div style="width:80%"></div><div></div><div class="h"></div><div style="width:60%"></div><div></div><div class="btn" style="background:#00ae42"></div></div>
+  <div class="view"><div class="persp"><div class="plate"></div></div>
+   <svg class="model" style="margin:-44px 0 0 -40px" width="80" height="80" viewBox="0 0 80 80">
+    <polygon points="10,62 40,74 70,62 40,50" fill="#cfd4da"/><polygon points="10,62 40,50 40,14 22,8 10,18" fill="#e9edf1"/><polygon points="40,50 70,62 70,26 40,14" fill="#b3bac2"/>
+   </svg>
+   <div class="fname">Printer: Bambu Lab A1 mini · saved by Bambu Studio</div></div></div>
+</div>
+
+<div id="slB" class="win sl">
+ <div class="tb" style="background:#1d6fe0">Snapmaker Orca<span style="font-weight:400;opacity:.85">— Votive - U1</span><div class="ctl" style="color:#fff"><span>—</span><span>☐</span><span>✕</span></div></div>
+ <div class="body"><div class="side"><div class="h"></div><div></div><div style="width:70%"></div><div></div><div class="h"></div><div style="width:85%"></div><div></div><div class="btn" style="background:#1d6fe0"></div></div>
+  <div class="view"><div class="persp"><div class="plate"></div></div>
+   <svg class="model" style="margin:-58px 0 0 -30px" width="60" height="90" viewBox="0 0 60 90">
+    <ellipse cx="30" cy="78" rx="24" ry="8" fill="#c9a36b"/><rect x="6" y="18" width="48" height="60" fill="#e2bd83"/><ellipse cx="30" cy="18" rx="24" ry="8" fill="#f3d6a6"/><ellipse cx="30" cy="18" rx="17" ry="5" fill="#8a6a3f"/>
+    <path d="M30 4 q5 6 0 12 q-5 -6 0 -12z" fill="#ffb84d"/>
+   </svg>
+   <div class="fname">Printer: Snapmaker U1 · saved by Snapmaker Orca</div></div></div>
+</div>
+
+<div id="cap"></div>
+<div id="ripple"></div>
+<svg id="cursor" viewBox="0 0 20 28"><path d="M1 1 L1 22 L6 17 L10 26 L13 25 L9 16 L16 16 Z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>
+
+<div id="end">
+ <img src="../assets/icon-full.svg">
+ <h1>Slicer Handoff</h1>
+ <p>Every .3mf opens in the slicer it was made for.</p>
+ <div class="tag">FREE · OPEN SOURCE · WINDOWS</div>
+</div>
+<div class="foot">Illustration</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const clamp=x=>Math.max(0,Math.min(1,x));
+const ease=x=>{x=clamp(x);return x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2};
+const seg=(t,a,b)=>ease((t-a)/(b-a));
+const lerp=(a,b,k)=>a+(b-a)*k;
+// row centres (page coords)
+const rowY=i=>56+30+34+28+2+i*36+16;
+const P0=[180,420], P1=[150,rowY(1)], P2=[120,rowY(2)];
+function caption(t){
+ const caps=[
+  [0.0,1.7,'Two projects, from two different slicers'],
+  [2.2,4.9,'Saved in <b style="background:#00ae42">Bambu Studio</b> → opens in Bambu Studio'],
+  [6.6,9.3,'Saved in <b style="background:#1d6fe0">Snapmaker Orca</b> → opens in Snapmaker Orca'],
+ ];
+ for(const [a,b,h] of caps){ if(t>=a-0.01&&t<b){ $('cap').innerHTML=h; $('cap').style.opacity=Math.min(seg(t,a,a+.3),1-seg(t,b-.3,b)); return;} }
+ $('cap').style.opacity=0;
+}
+function win(el,t,a,b){
+ // open at a, close (minimise) at b
+ const o=seg(t,a,a+.35), c=seg(t,b,b+.3);
+ const k=o*(1-c);
+ el.style.opacity=k;
+ el.style.transform=`scale(${lerp(.85,1,o)*lerp(1,.9,c)}) translateY(${c*30}px)`;
+}
+function setT(t){
+ caption(t);
+ // cursor path
+ let p;
+ if(t<0.6) p=P0;
+ else if(t<1.6){const k=seg(t,.6,1.6);p=[lerp(P0[0],P1[0],k),lerp(P0[1],P1[1],k)];}
+ else if(t<5.2) p=P1;
+ else if(t<6.0){const k=seg(t,5.2,6.0);p=[lerp(P1[0],P2[0],k),lerp(P1[1],P2[1],k)];}
+ else p=P2;
+ $('cursor').style.transform=`translate(${p[0]}px,${p[1]}px)`;
+ // selection + double-click ripples
+ $('r1').classList.toggle('sel',t>=1.75&&t<6.15);
+ $('r2').classList.toggle('sel',t>=6.15);
+ const rp=$('ripple'); rp.style.opacity=0;
+ for(const [c,pt] of [[1.75,P1],[1.95,P1],[6.15,P2],[6.35,P2]]){
+  if(t>=c&&t<c+.3){const k=(t-c)/.3;rp.style.left=pt[0]+'px';rp.style.top=pt[1]+'px';rp.style.opacity=1-k;rp.style.transform=`scale(${.4+k})`;}
+ }
+ win($('slA'),t,2.3,5.0);
+ win($('slB'),t,6.7,10.6);
+ $('end').style.opacity=seg(t,9.4,9.9);
+}
+setT(0);
+</script></body></html>
