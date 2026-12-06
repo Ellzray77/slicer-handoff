@@ -33,6 +33,9 @@ jobs:
         run: go test ./...
 
       - name: Pick version
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
@@ -44,6 +47,14 @@ jobs:
           while [[ $(tr -cd . <<< "$NUMS" | wc -c) -lt 3 ]]; do NUMS="$NUMS.0"; done
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "VERSION4=$NUMS" >> "$GITHUB_ENV"
+          # Sign with SignPath only for release tags, and only once the
+          # SIGNPATH_API_TOKEN secret and SIGNPATH_ORGANIZATION_ID variable
+          # exist. Until then builds are unsigned. See CODE_SIGNING_POLICY.md.
+          if [[ "$GITHUB_REF" == refs/tags/v* && -n "$SIGNPATH_API_TOKEN" && -n "$SIGNPATH_ORGANIZATION_ID" ]]; then
+            echo "SIGN=true" >> "$GITHUB_ENV"
+          else
+            echo "SIGN=false" >> "$GITHUB_ENV"
+          fi
 
       - name: Install build tools
         run: |
@@ -59,10 +70,65 @@ jobs:
             go build -trimpath -ldflags "-H=windowsgui -s -w -buildid= -X main.version=$VERSION" \
             -o dist/SlicerHandoff.exe .
 
+      # Code signing (SignPath). The exe is signed before the installer is
+      # built, so the installer contains the signed exe; then the installer
+      # is signed. Each request waits for manual approval in SignPath.
+      - name: Upload unsigned exe for signing
+        id: unsigned-exe
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-exe
+          path: dist/SlicerHandoff.exe
+
+      - name: Sign exe
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'slicer-handoff' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-exe
+
+      - name: Use signed exe
+        if: env.SIGN == 'true'
+        run: cp signed-exe/SlicerHandoff.exe dist/SlicerHandoff.exe
+
       - name: Build installer
         run: |
           python3 tools/make_installer_art.py
           makensis -V3 -DVERSION="$VERSION" -DVERSION4="$VERSION4" installer/SlicerHandoff.nsi
+
+      - name: Upload unsigned installer for signing
+        id: unsigned-installer
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: dist/SlicerHandoff-Setup.exe
+
+      - name: Sign installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'slicer-handoff' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installer
+
+      - name: Use signed installer
+        if: env.SIGN == 'true'
+        run: cp signed-installer/SlicerHandoff-Setup.exe dist/SlicerHandoff-Setup.exe
 
       - name: Checksums
         run: cd dist && sha256sum SlicerHandoff-Setup.exe SlicerHandoff.exe > SHA256SUMS.txt && cat SHA256SUMS.txt

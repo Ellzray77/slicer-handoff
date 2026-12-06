@@ -45,5 +45,10 @@ Builds are reproducible: building the same tag with the same Go version, the
 same `rsvg-convert` version (it renders the icon) and the commands in the
 README produces a byte-identical exe.
 
-The exe is not code-signed, so Windows SmartScreen will warn the first time
-you run it.
+Release builds are not code-signed yet, so Windows SmartScreen may warn the
+first time you run one: click **More info**, then **Run anyway**. Signing
+through the SignPath Foundation is set up in the build; see the
+[code signing policy](CODE_SIGNING_POLICY.md). Once releases are signed, the
+reproducible part is the unsigned build: a signed exe differs from it only by
+the signature added after building (and the header fields that point to it), and the attestation and
+`SHA256SUMS.txt` cover the signed files that are published.

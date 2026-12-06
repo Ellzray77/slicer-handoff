@@ -40,9 +40,12 @@ Then:
    **Slicer Handoff** > **Always**. Windows doesn't let programs do this step
    themselves. The status line in the settings window confirms when it's done.
 
-SmartScreen will warn that the downloads are unrecognized because they aren't
-code-signed. See [Verifying a download](SECURITY.md#verifying-a-download) to
-check they were built from this source.
+**"Windows protected your PC"?** The downloads aren't code-signed yet, so
+Windows SmartScreen may warn that they're from an unknown publisher. Click
+**More info**, then **Run anyway**. See
+[Verifying a download](SECURITY.md#verifying-a-download) to check a file was
+built from this source, and the [code signing policy](CODE_SIGNING_POLICY.md)
+for how releases will be signed.
 
 ## Rules
 
@@ -144,7 +147,7 @@ See [SECURITY.md](SECURITY.md) for everything it reads and writes.
 ## Limitations
 
 - Windows only.
-- Not code-signed.
+- Not code-signed yet (see [Code signing policy](CODE_SIGNING_POLICY.md)).
 
 ## Building
 
@@ -197,6 +200,14 @@ Slicer Handoff is free and always will be. If it saves you some clicking
 and you'd like to say thanks, you can
 [buy me a coffee on Ko-fi](https://ko-fi.com/ellzray77). It's completely
 optional, and bug reports and ideas in [Issues](../../issues) help just as much.
+
+## Code signing policy
+
+Release builds are set up to be signed through the SignPath Foundation, with
+free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org). See the
+[code signing policy](CODE_SIGNING_POLICY.md) for who can sign, what gets
+signed and the privacy policy.
 
 ## License
 
