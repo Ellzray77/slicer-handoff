@@ -40,11 +40,13 @@ body{width:800px;height:480px;overflow:hidden;font-family:Inter,sans-serif;font-
 #cap b{padding:2px 8px;border-radius:5px;color:#fff}
 #cursor{position:absolute;width:20px;height:28px;left:0;top:0;z-index:50}
 #ripple{position:absolute;width:30px;height:30px;border-radius:50%;border:2px solid #fff;opacity:0;z-index:49;margin:-15px 0 0 -15px}
-#end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+#end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
  background:radial-gradient(ellipse at 50% 40%,#2c4a6e 0%,#162030 70%);opacity:0;z-index:60}
-#end img{width:110px;height:110px}
+#end img{width:90px;height:90px}
 #end h1{font-size:34px;font-weight:700}
 #end p{font-size:17px;color:#c8d3e0}
+#end .feat{list-style:none;display:flex;flex-direction:column;gap:6px;font-size:15px;color:#e6edf5;margin:2px 0 6px}
+#end .feat li::before{content:"✓  ";color:#5fd38a;font-weight:700}
 #end .tag{font-size:13px;color:#8fb6e0;letter-spacing:.5px}
 .foot{position:absolute;right:12px;bottom:8px;font-size:11px;color:rgba(255,255,255,.45)}
 </style></head><body>
@@ -88,6 +90,10 @@ body{width:800px;height:480px;overflow:hidden;font-family:Inter,sans-serif;font-
  <img src="../assets/icon-full.svg">
  <h1>Slicer Handoff</h1>
  <p>Every .3mf opens in the slicer it was made for.</p>
+ <ul class="feat">
+  <li>Finds your installed slicers automatically</li>
+  <li>Customizable rules: match by printer, saving slicer or file name</li>
+ </ul>
  <div class="tag">FREE · OPEN SOURCE · WINDOWS</div>
 </div>
 <div class="foot">Illustration</div>
