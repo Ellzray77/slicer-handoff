@@ -7,7 +7,11 @@ Double-click a `.3mf` and it opens in the slicer it was set up for.
 Windows only lets one program own a file type. If you use more than one slicer
 (say **Bambu Studio** and **Snapmaker Orca**, or **PrusaSlicer** and
 **UltiMaker Cura**), one of them always opens the other's projects. Slicer Handoff takes the `.3mf` association and passes each
-file to the right slicer, using rules you set up in its settings window.
+file to the right slicer. It finds your installed slicers automatically, and
+you can customize the rules that decide where each file goes (by printer,
+saving slicer or file name) in its settings window.
+
+![Double-clicking two .3mf files in Explorer: one saved in Bambu Studio opens in Bambu Studio, the other saved in Snapmaker Orca opens in Snapmaker Orca](docs/demo.gif)
 
 > **AI disclosure:** This project was written with AI assistance (Anthropic's
 > Claude). I directed it and tested it on my own Windows PC with both
@@ -183,6 +187,7 @@ $env:GOOS="windows"; go build -trimpath -ldflags "-H=windowsgui -s -w -buildid="
 | `tools/make_resources.py`| Builds the icon, version info and manifest resource      |
 | `installer/SlicerHandoff.nsi` | The installer (NSIS script)                         |
 | `tools/make_installer_art.py` | Builds the installer's sidebar and header images    |
+| `docs/demo.html`, `tools/make_demo_gif.js` | The animated illustration at the top of this README (`node tools/make_demo_gif.js` rebuilds `docs/demo.gif`; needs Playwright and ffmpeg) |
 
 ## Support
 
