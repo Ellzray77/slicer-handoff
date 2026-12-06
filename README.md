@@ -85,6 +85,9 @@ slicer, and where it would go and why (including unsaved changes). From a
 command prompt, `SlicerHandoff.exe --which "file.3mf"` does the same with the
 saved settings.
 
+You can select several `.3mf` files and open them together. Windows starts
+one Slicer Handoff per file, so each goes to its own slicer.
+
 ## Slicers
 
 Found automatically when installed, in their default folders or through
@@ -133,8 +136,6 @@ See [SECURITY.md](SECURITY.md) for everything it reads and writes.
 ## Limitations
 
 - Windows only.
-- Opening several files at once starts one Slicer Handoff per file. Each still
-  goes to the right slicer.
 - Not code-signed.
 
 ## Building
