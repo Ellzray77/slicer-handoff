@@ -6,6 +6,7 @@ package main
 // directly keeps the project free of third-party dependencies.
 
 import (
+	"strings"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -18,6 +19,7 @@ var (
 	shell32  = syscall.NewLazyDLL("shell32.dll")
 	comctl32 = syscall.NewLazyDLL("comctl32.dll")
 	comdlg32 = syscall.NewLazyDLL("comdlg32.dll")
+	dwmapi   = syscall.NewLazyDLL("dwmapi.dll")
 
 	procMessageBoxW          = user32.NewProc("MessageBoxW")
 	procRegisterClassExW     = user32.NewProc("RegisterClassExW")
@@ -45,20 +47,39 @@ var (
 	procSHChangeNotify       = shell32.NewProc("SHChangeNotify")
 	procInitCommonControlsEx = comctl32.NewProc("InitCommonControlsEx")
 	procGetOpenFileNameW     = comdlg32.NewProc("GetOpenFileNameW")
+	procTaskDialog           = comctl32.NewProc("TaskDialog") // needs Common Controls 6 (from the manifest)
+	procBeginPaint           = user32.NewProc("BeginPaint")
+	procEndPaint             = user32.NewProc("EndPaint")
+	procFillRect             = user32.NewProc("FillRect")
+	procGetClientRect        = user32.NewProc("GetClientRect")
+	procInvalidateRect       = user32.NewProc("InvalidateRect")
+	procDrawIconEx           = user32.NewProc("DrawIconEx")
+	procLoadImageW           = user32.NewProc("LoadImageW")
+	procGetSysColor          = user32.NewProc("GetSysColor")
+	procGetSysColorBrush     = user32.NewProc("GetSysColorBrush")
+	procTextOutW             = gdi32.NewProc("TextOutW")
+	procCreateSolidBrush     = gdi32.NewProc("CreateSolidBrush")
+	procSelectObject         = gdi32.NewProc("SelectObject")
+	procSetTextColor         = gdi32.NewProc("SetTextColor")
+	procSetBkColor           = gdi32.NewProc("SetBkColor")
+	procSetBkMode            = gdi32.NewProc("SetBkMode")
+	procDwmSetWindowAttrib   = dwmapi.NewProc("DwmSetWindowAttribute")
 )
 
 // Window messages, styles and notification codes.
 const (
-	wmDestroy  = 0x0002
-	wmClose    = 0x0010
-	wmSetFont  = 0x0030
-	wmNotify   = 0x004E
-	wmCommand  = 0x0111
-	bnClicked  = 0
-	cbnSelChg  = 1
-	swShow     = 5
-	cwUseDflt  = 0x80000000
-	colorBtnFc = 15
+	wmDestroy        = 0x0002
+	wmPaint          = 0x000F
+	wmCtlColorStatic = 0x0138
+	wmClose          = 0x0010
+	wmSetFont        = 0x0030
+	wmNotify         = 0x004E
+	wmCommand        = 0x0111
+	bnClicked        = 0
+	cbnSelChg        = 1
+	swShow           = 5
+	cwUseDflt        = 0x80000000
+	colorBtnFc       = 15
 
 	wsOverlapped  = 0x00000000
 	wsCaption     = 0x00C00000
@@ -242,11 +263,53 @@ func enable(hwnd uintptr, on bool) {
 	procEnableWindow.Call(hwnd, v)
 }
 
-// messageBox shows a standard Windows popup and returns the button pressed.
+// messageBox shows a popup and returns the button pressed (idYes, idNo, ...).
+// It uses a Windows task dialog, which shows the app's icon with the first
+// paragraph of text as a bold headline. Without Common Controls 6 (for
+// example a build without the manifest) it falls back to a plain message box.
 func messageBox(owner uintptr, flags uintptr, text string) int {
+	if procTaskDialog.Find() == nil {
+		headline, body, _ := strings.Cut(text, "\n\n")
+		var buttons uintptr = 0x1 // OK
+		switch flags & 0xF {
+		case mbYesNo:
+			buttons = 0x2 | 0x4 // Yes, No
+		case mbYesNoCanc:
+			buttons = 0x2 | 0x4 | 0x8 // Yes, No, Cancel
+		}
+		inst, icon := uintptr(0), uintptr(0)
+		switch flags & 0xF0 {
+		case mbIconError:
+			icon = 0xFFFE // TD_ERROR_ICON
+		case mbIconWarn:
+			icon = 0xFFFF // TD_WARNING_ICON
+		default: // information and questions show the app's own icon
+			inst, _, _ = procGetModuleHandleW.Call(0)
+			icon = 1
+		}
+		var pressed int32
+		hr, _, _ := procTaskDialog.Call(owner, inst, uintptr(unsafe.Pointer(wstr(appTitle))),
+			uintptr(unsafe.Pointer(wstr(headline))), uintptr(unsafe.Pointer(wstr(body))),
+			buttons, icon, uintptr(unsafe.Pointer(&pressed)))
+		if hr == 0 {
+			return int(pressed)
+		}
+	}
 	r, _, _ := procMessageBoxW.Call(owner, uintptr(unsafe.Pointer(wstr(text))),
 		uintptr(unsafe.Pointer(wstr(appTitle))), flags)
 	return int(r)
+}
+
+// rgb makes a Windows COLORREF.
+func rgb(r, g, b byte) uintptr { return uintptr(r) | uintptr(g)<<8 | uintptr(b)<<16 }
+
+type paintStruct struct {
+	Hdc       uintptr
+	Erase     int32
+	Paint     rect
+	Restore   int32
+	IncUpdate int32
+	Reserved  [32]byte
 }
 
 // pickFile shows the standard Open dialog and returns the chosen path ("" if cancelled).

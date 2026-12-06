@@ -41,15 +41,32 @@ const (
 	idClose
 )
 
-var fieldChoices = []string{FieldPrinter, FieldFilename}
+var fieldChoices = []string{FieldPrinter, FieldSavedBy, FieldFilename}
+
+// Look of the settings window, matching the icon.
+const headerHeight = 64 // at 96 DPI
+
+var (
+	colorSlate  = rgb(0x2b, 0x30, 0x38)
+	colorOrange = rgb(0xf0, 0x7c, 0x26)
+	colorMuted  = rgb(0xb8, 0xc0, 0xca)
+	colorOK     = rgb(0x2e, 0x7d, 0x32) // status: all set
+	colorAction = rgb(0xb3, 0x54, 0x00) // status: something to do
+)
 
 type settingsWindow struct {
 	hwnd  uintptr
 	font  uintptr
-	dpi   int32
-	ctl   map[int]uintptr
-	cfg   Config
-	dirty bool
+	bold  uintptr
+	title uintptr
+	icon  uintptr
+
+	slateBrush, orangeBrush uintptr
+	statusOK                bool
+	dpi                     int32
+	ctl                     map[int]uintptr
+	cfg                     Config
+	dirty                   bool
 
 	// Guards against list-selection notifications fired while we refill lists.
 	refreshing bool
@@ -64,7 +81,7 @@ func runSettings() {
 		messageBox(0, mbIconWarn, "Your settings couldn't be read, so Slicer Handoff is starting from a fresh setup.\n\n"+err.Error())
 	}
 	if !ok {
-		cfg = DefaultConfig(DetectSlicers(programDirs()))
+		cfg = DefaultConfig(DetectSlicers(programDirs(), findInstalled))
 	}
 	ui = &settingsWindow{cfg: cfg, ctl: map[int]uintptr{}, dirty: !ok}
 
@@ -94,7 +111,7 @@ func runSettings() {
 	procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 
 	style := uintptr(wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox)
-	r := rect{0, 0, ui.px(720), ui.px(598)}
+	r := rect{0, 0, ui.px(720), ui.px(598 + headerHeight)}
 	procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&r)), style, 0, 0)
 	hwnd, _, _ := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(wstr(appTitle))), style,
@@ -104,8 +121,13 @@ func runSettings() {
 		return
 	}
 	ui.hwnd = hwnd
-	ui.font, _, _ = procCreateFontW.Call(uintptr(-(9*ui.dpi+36)/72), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0,
-		uintptr(unsafe.Pointer(wstr("Segoe UI"))))
+	ui.font = ui.makeFont(9, 400)
+	ui.bold = ui.makeFont(9, 600)
+	ui.title = ui.makeFont(15, 600)
+	ui.slateBrush, _, _ = procCreateSolidBrush.Call(colorSlate)
+	ui.orangeBrush, _, _ = procCreateSolidBrush.Call(colorOrange)
+	ui.icon, _, _ = procLoadImageW.Call(inst, 1, 1, uintptr(ui.px(40)), uintptr(ui.px(40)), 0) // IMAGE_ICON
+	useDarkTitleBar(hwnd)
 	ui.build()
 	ui.refreshAll()
 	ui.updateTitle()
@@ -128,7 +150,16 @@ func runSettings() {
 // px scales a layout measurement designed at 96 DPI to the screen's DPI.
 func (w *settingsWindow) px(v int32) int32 { return v * w.dpi / 96 }
 
+// makeFont creates a Segoe UI font of the given point size and weight.
+func (w *settingsWindow) makeFont(points, weight int32) uintptr {
+	f, _, _ := procCreateFontW.Call(uintptr(-(points*w.dpi+36)/72), 0, 0, 0, uintptr(weight), 0, 0, 0, 1, 0, 0, 5, 0,
+		uintptr(unsafe.Pointer(wstr("Segoe UI"))))
+	return f
+}
+
+// add creates a control. y is measured from below the header band.
 func (w *settingsWindow) add(id int, class, text string, style uint32, exStyle uint32, x, y, cx, cy int32) uintptr {
+	y += headerHeight
 	h, _, _ := procCreateWindowExW.Call(uintptr(exStyle), uintptr(unsafe.Pointer(wstr(class))),
 		uintptr(unsafe.Pointer(wstr(text))), uintptr(wsChild|wsVisible|style),
 		uintptr(w.px(x)), uintptr(w.px(y)), uintptr(w.px(cx)), uintptr(w.px(cy)), w.hwnd, uintptr(id), 0, 0)
@@ -159,32 +190,35 @@ func (w *settingsWindow) listView(id int, x, y, cx, cy int32, cols []string, wid
 
 func (w *settingsWindow) build() {
 	// Rules
-	w.add(0, "BUTTON", "Rules: checked from the top, the first match wins", bsGroupBox, 0, 10, 6, 700, 266)
+	h := w.add(0, "BUTTON", "Rules: checked from the top, the first match wins", bsGroupBox, 0, 10, 6, 700, 266)
+	send(h, wmSetFont, w.bold, 1)
 	w.listView(idRules, 22, 30, 560, 150, []string{"When the", "contains", "open in"}, []int32{100, 230, 205})
 	w.button(idRuleUp, "Move up", 594, 30, 104)
 	w.button(idRuleDown, "Move down", 594, 64, 104)
 	w.button(idRuleRemove, "Remove", 594, 98, 104)
 
 	w.label("When the", 22, 192, 60)
-	w.add(idRuleField, "COMBOBOX", "", wsTabStop|wsGroup|wsVScroll|cbsDropDownLst, 0, 84, 192, 100, 200)
-	w.label("contains", 192, 192, 55)
-	w.add(idRuleWords, "EDIT", "", wsTabStop|wsGroup|esAutoHScroll, wsExClientEdg, 248, 192, 130, 24)
+	w.add(idRuleField, "COMBOBOX", "", wsTabStop|wsGroup|wsVScroll|cbsDropDownLst, 0, 84, 192, 118, 200)
+	w.label("contains", 208, 192, 55)
+	w.add(idRuleWords, "EDIT", "", wsTabStop|wsGroup|esAutoHScroll, wsExClientEdg, 264, 192, 116, 24)
 	w.label("open in", 386, 192, 50)
 	w.add(idRuleSlicer, "COMBOBOX", "", wsTabStop|wsGroup|wsVScroll|cbsDropDownLst, 0, 438, 192, 144, 200)
 	w.button(idRuleAdd, "Add rule", 594, 190, 104)
 	w.button(idRuleUpdate, "Update selected", 594, 224, 104)
-	w.add(0, "STATIC", "Words match whole words, ignoring case. \"Printer\" is the printer saved in the project.",
+	w.add(0, "STATIC", "Ignores case; saving slicer also ignores spaces and punctuation. Test a file shows what a project contains.",
 		ssLeft, 0, 22, 230, 560, 32)
 	for _, f := range fieldChoices {
 		send(w.ctl[idRuleField], cbAddString, 0, uintptr(unsafe.Pointer(wstr(fieldLabel(f)))))
 	}
 	send(w.ctl[idRuleField], cbSetCurSel, 0, 0)
 
-	w.label("If no rule matches, open in:", 14, 280, 180)
+	h = w.add(0, "STATIC", "If no rule matches, open in:", ssLeft, 0, 14, 284, 180, 20)
+	send(h, wmSetFont, w.bold, 1)
 	w.add(idDefault, "COMBOBOX", "", wsTabStop|wsGroup|wsVScroll|cbsDropDownLst, 0, 196, 280, 200, 200)
 
 	// Slicers
-	w.add(0, "BUTTON", "Slicers", bsGroupBox, 0, 10, 314, 700, 200)
+	h = w.add(0, "BUTTON", "Slicers", bsGroupBox, 0, 10, 314, 700, 200)
+	send(h, wmSetFont, w.bold, 1)
 	w.listView(idSlicers, 22, 336, 560, 100, []string{"Name", "Program"}, []int32{150, 386})
 	w.button(idSlicerRemove, "Remove", 594, 336, 104)
 	w.button(idSlicerFind, "Find installed", 594, 370, 104)
@@ -238,6 +272,21 @@ func wndProc(hwnd, m, wParam, lParam uintptr) (result uintptr) {
 			procDestroyWindow.Call(hwnd)
 		}
 		return 0
+	case wmPaint:
+		ui.paintHeader(hwnd)
+		return 0
+	case wmCtlColorStatic:
+		if lParam == ui.ctl[idStatus] {
+			c := colorAction
+			if ui.statusOK {
+				c = colorOK
+			}
+			procSetTextColor.Call(wParam, c)
+			bg, _, _ := procGetSysColor.Call(colorBtnFc)
+			procSetBkColor.Call(wParam, bg)
+			brush, _, _ := procGetSysColorBrush.Call(colorBtnFc)
+			return brush
+		}
 	case wmDestroy:
 		procPostQuitMessage.Call(0)
 		return 0
@@ -302,8 +351,10 @@ func (w *settingsWindow) loadRuleEditor() {
 	}
 	r := w.cfg.Rules[i]
 	field := 0
-	if r.When == FieldFilename {
-		field = 1
+	for i, f := range fieldChoices {
+		if f == r.When {
+			field = i
+		}
 	}
 	send(w.ctl[idRuleField], cbSetCurSel, uintptr(field), 0)
 	setText(w.ctl[idRuleWords], r.Contains)
@@ -384,10 +435,8 @@ func (w *settingsWindow) browseSlicer() {
 // guessSlicerName names a program after the matching known slicer, or its file name.
 func guessSlicerName(path string) string {
 	base := filepath.Base(path)
-	for _, k := range knownSlicers {
-		if strings.EqualFold(base, k.path[len(k.path)-1]) {
-			return k.name
-		}
+	if k := knownByExe(base); k != nil {
+		return k.Name
 	}
 	return strings.TrimSuffix(base, filepath.Ext(base))
 }
@@ -480,7 +529,7 @@ func (w *settingsWindow) removeSlicer() {
 
 func (w *settingsWindow) findSlicers() {
 	var added []string
-	for _, s := range DetectSlicers(programDirs()) {
+	for _, s := range DetectSlicers(programDirs(), findInstalled) {
 		if w.cfg.Slicer(s.Name) == nil {
 			w.cfg.Slicers = append(w.cfg.Slicers, s)
 			added = append(added, s.Name)
@@ -488,8 +537,8 @@ func (w *settingsWindow) findSlicers() {
 	}
 	if len(added) == 0 {
 		messageBox(w.hwnd, mbIconInfo, "No other installed slicers were found.\n\n"+
-			"Slicer Handoff looks for Bambu Studio, Snapmaker Orca, PrusaSlicer and OrcaSlicer in their default folders. "+
-			"Use Browse to add any other slicer.")
+			"Use Browse to add a slicer that's installed somewhere unusual, or one that "+
+			"Slicer Handoff doesn't know about yet.")
 		return
 	}
 	if w.cfg.Default == "" {
@@ -497,7 +546,32 @@ func (w *settingsWindow) findSlicers() {
 	}
 	w.changed()
 	w.refreshAll()
-	messageBox(w.hwnd, mbIconInfo, "Added: "+strings.Join(added, ", ")+"\n\nAdd rules for them above.")
+	text := "Found: " + strings.Join(added, ", ") +
+		"\n\nDo you want to auto-generate rules for the detected slicers?\n" +
+		"(Each rule routes files saved by that slicer back to itself ('saving slicer contains...'))"
+	first := ""
+	for _, name := range added {
+		for _, k := range knownSlicers {
+			if k.Name == name && k.RulesFirst {
+				first = name
+			}
+		}
+	}
+	if first == "" {
+		text += "\n\nAuto-generated rules are added to the bottom of the list."
+	} else {
+		text += "\n\nAuto-generated rules are added to the bottom of the list, except " + first + ". " +
+			"Flashforge files look like OrcaSlicer files, so it uses the rule 'printer contains Flashforge'. " +
+			"This rule works best at the top of the list."
+	}
+	text += "\n\nRules can be edited, reordered, or removed afterwards."
+	if messageBox(w.hwnd, mbYesNo|mbIconQues, text) == idYes {
+		n := w.cfg.AddAutoRules(added)
+		w.refreshRules(-1)
+		if n < len(added) {
+			messageBox(w.hwnd, mbIconInfo, fmt.Sprintf("Added %d rule(s). The others already had one.", n))
+		}
+	}
 }
 
 // ---- bottom row ----
@@ -508,12 +582,16 @@ func (w *settingsWindow) testFile() {
 		return
 	}
 	name, why := w.cfg.Decide(p)
-	printer, err := SavedPrinter(p)
-	switch {
-	case err != nil:
-		printer = "(couldn't read: " + err.Error() + ")"
-	case printer == "":
+	proj, err := ReadProject(p)
+	printer, savedBy := proj.Printer, proj.SavedBy
+	if printer == "" {
 		printer = "(none saved)"
+	}
+	if savedBy == "" {
+		savedBy = "(unknown)"
+	}
+	if err != nil {
+		printer += "\n(couldn't read everything: " + err.Error() + ")"
 	}
 	if name == "" {
 		name = "(no default slicer chosen)"
@@ -522,8 +600,8 @@ func (w *settingsWindow) testFile() {
 	if w.dirty {
 		note = "\n\nThis uses the settings shown here, including unsaved changes."
 	}
-	messageBox(w.hwnd, mbIconInfo, fmt.Sprintf("%s\n\nOpens in: %s\nWhy: %s\n\nPrinter in file: %s%s",
-		filepath.Base(p), name, why, printer, note))
+	messageBox(w.hwnd, mbIconInfo, fmt.Sprintf("%s\n\nOpens in: %s\nWhy: %s\n\nPrinter: %s\nSaving slicer: %s%s",
+		filepath.Base(p), name, why, printer, savedBy, note))
 }
 
 func (w *settingsWindow) toggleRegistration() {
@@ -640,8 +718,38 @@ func (w *settingsWindow) refreshStatus() {
 		text = "Registered. Last step: right-click a .3mf > Open with > Choose another app > Slicer Handoff > Always."
 		button = "Unregister"
 	}
+	w.statusOK = st.registered && st.samePath && st.isDefault
 	setText(w.ctl[idStatus], text)
 	setText(w.ctl[idRegister], button)
+	procInvalidateRect.Call(w.ctl[idStatus], 0, 1)
+}
+
+// paintHeader draws the branded band across the top: icon, name, tagline
+// and an orange accent line.
+func (w *settingsWindow) paintHeader(hwnd uintptr) {
+	var ps paintStruct
+	hdc, _, _ := procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+	defer procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+
+	var client rect
+	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&client)))
+	band := rect{0, 0, client.Right, w.px(headerHeight)}
+	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&band)), w.slateBrush)
+	accent := rect{0, band.Bottom - w.px(3), client.Right, band.Bottom}
+	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&accent)), w.orangeBrush)
+
+	if w.icon != 0 {
+		procDrawIconEx.Call(hdc, uintptr(w.px(16)), uintptr(w.px(11)), w.icon, uintptr(w.px(40)), uintptr(w.px(40)), 0, 0, 3)
+	}
+	procSetBkMode.Call(hdc, 1) // transparent
+	text := func(font, color uintptr, x, y int32, s string) {
+		procSelectObject.Call(hdc, font)
+		procSetTextColor.Call(hdc, color)
+		u, _ := syscall.UTF16FromString(s)
+		procTextOutW.Call(hdc, uintptr(w.px(x)), uintptr(w.px(y)), uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1))
+	}
+	text(w.title, rgb(0xff, 0xff, 0xff), 68, 8, appTitle)
+	text(w.font, colorMuted, 69, 36, "Opens every .3mf in the slicer it was made for")
 }
 
 // ---- list and combo helpers ----

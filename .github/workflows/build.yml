@@ -35,23 +35,37 @@ jobs:
       - name: Pick version
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            VERSION="${GITHUB_REF_NAME#v}"
           else
-            echo "VERSION=0.0.0-dev" >> "$GITHUB_ENV"
+            VERSION="0.0.0-dev"
           fi
+          # Windows version fields need exactly four numbers: 1.2.3 -> 1.2.3.0
+          NUMS=$(echo "$VERSION" | grep -oE '^[0-9]+(\.[0-9]+){0,3}')
+          while [[ $(tr -cd . <<< "$NUMS" | wc -c) -lt 3 ]]; do NUMS="$NUMS.0"; done
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "VERSION4=$NUMS" >> "$GITHUB_ENV"
 
-      - name: Build resources (icon, version info, manifest)
+      - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y librsvg2-bin
-          python3 tools/make_resources.py --version "$VERSION"
+          sudo apt-get install -y librsvg2-bin nsis python3-pil
+
+      - name: Build resources (icon, version info, manifest)
+        run: python3 tools/make_resources.py --version "$VERSION"
 
       - name: Build Windows exe (reproducible)
         run: |
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
             go build -trimpath -ldflags "-H=windowsgui -s -w -buildid= -X main.version=$VERSION" \
             -o dist/SlicerHandoff.exe .
-          cd dist && sha256sum SlicerHandoff.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Build installer
+        run: |
+          python3 tools/make_installer_art.py
+          makensis -V3 -DVERSION="$VERSION" -DVERSION4="$VERSION4" installer/SlicerHandoff.nsi
+
+      - name: Checksums
+        run: cd dist && sha256sum SlicerHandoff-Setup.exe SlicerHandoff.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
         with:
@@ -75,11 +89,13 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: dist/SlicerHandoff.exe
+          subject-path: |
+            dist/SlicerHandoff-Setup.exe
+            dist/SlicerHandoff.exe
 
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes \
-            dist/SlicerHandoff.exe dist/SHA256SUMS.txt dist/SlicerHandoff.ico
+            dist/SlicerHandoff-Setup.exe dist/SlicerHandoff.exe dist/SHA256SUMS.txt dist/SlicerHandoff.ico

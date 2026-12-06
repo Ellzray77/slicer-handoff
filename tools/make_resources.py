@@ -222,7 +222,7 @@ def coff_object(section, relocs):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--version", default="0.0.0", help="version shown in Properties > Details, e.g. 1.2.3")
-    ap.add_argument("--copyright", default="Copyright (c) 2026 Ellzray. MIT License.")
+    ap.add_argument("--copyright", default="Copyright (c) 2026 Ellzray77. MIT License.")
     args = ap.parse_args()
 
     pngs = render_pngs()

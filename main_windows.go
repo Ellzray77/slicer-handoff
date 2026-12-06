@@ -6,8 +6,8 @@
 // Usage:
 //
 //	SlicerHandoff.exe                  open the settings window
-//	SlicerHandoff.exe --install        register as a .3mf handler
-//	SlicerHandoff.exe --uninstall      remove the registration
+//	SlicerHandoff.exe --install        register as a .3mf handler (add --quiet to skip the popup)
+//	SlicerHandoff.exe --uninstall      remove the registration (add --quiet to skip the popup)
 //	SlicerHandoff.exe --which FILE     show which slicer FILE would open in, and why
 //	SlicerHandoff.exe FILE...          open each FILE in its slicer
 package main
@@ -46,16 +46,18 @@ func init() { runtime.LockOSThread() }
 
 func main() {
 	args := os.Args[1:]
+	// --quiet (used by the installer) skips the success popups; errors still show.
+	quiet := len(args) == 2 && args[1] == "--quiet"
 	var err error
 	switch {
 	case len(args) == 0:
 		runSettings()
 	case args[0] == "--install":
-		if err = register(); err == nil {
+		if err = register(); err == nil && !quiet {
 			messageBox(0, mbIconInfo, lastStepText)
 		}
 	case args[0] == "--uninstall":
-		if err = unregister(); err == nil {
+		if err = unregister(); err == nil && !quiet {
 			messageBox(0, mbIconInfo, "Slicer Handoff has been unregistered.\n\n"+
 				"Windows will ask which app to use the next time you open a .3mf.\n"+
 				"Your settings were left in:\n"+filepath.Dir(configPath()))
@@ -63,7 +65,7 @@ func main() {
 	case args[0] == "--which" && len(args) == 2:
 		which(args[1])
 	case strings.HasPrefix(args[0], "--"):
-		messageBox(0, mbIconInfo, "Usage:\n\n"+
+		messageBox(0, mbIconInfo, "How to run Slicer Handoff\n\n"+
 			"SlicerHandoff.exe  (settings window)\n"+
 			"SlicerHandoff.exe --install\n"+
 			"SlicerHandoff.exe --uninstall\n"+
@@ -87,7 +89,7 @@ func loadForRouting() Config {
 			err.Error()+"\n\nOpen Slicer Handoff from the Start menu to fix this.")
 	}
 	if !ok {
-		cfg = DefaultConfig(DetectSlicers(programDirs()))
+		cfg = DefaultConfig(DetectSlicers(programDirs(), findInstalled))
 	}
 	return cfg
 }
