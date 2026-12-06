@@ -14,8 +14,10 @@ saving slicer or file name) in its settings window.
 ![Double-clicking two .3mf files in Explorer: one saved in Bambu Studio opens in Bambu Studio, the other saved in Snapmaker Orca opens in Snapmaker Orca](docs/demo.gif)
 
 > **AI disclosure:** This project was written with AI assistance (Anthropic's
-> Claude). I directed it and tested it on my own Windows PC with both
-> slicers. Issues and pull requests are welcome.
+> Claude). I directed it and tested it on my own Windows PC with Bambu
+> Studio, OrcaSlicer, Snapmaker Orca, Creality Print, Anycubic Slicer Next,
+> ElegooSlicer, QIDI Studio, Flash Studio Desktop, PrusaSlicer and UltiMaker
+> Cura installed. Issues and pull requests are welcome.
 
 ## Install
 
