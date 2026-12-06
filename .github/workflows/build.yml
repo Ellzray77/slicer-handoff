@@ -81,6 +81,29 @@ jobs:
       id-token: write       # sign the provenance attestation
       attestations: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # The lines after "## [VERSION]" up to the next "## " heading or link list.
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+            /^\[[^]]+\]: / { if (found) exit }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION. Add '## [$VERSION] - date' and tag again."
+            exit 1
+          fi
+          printf '\n**Full changelog:** [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md)\n' \
+            "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> release-notes.md
+          cat release-notes.md
+
       - uses: actions/download-artifact@v8
         with:
           name: SlicerHandoff
@@ -97,5 +120,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md \
             dist/SlicerHandoff-Setup.exe dist/SlicerHandoff.exe dist/SHA256SUMS.txt dist/SlicerHandoff.ico
